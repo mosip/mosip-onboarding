@@ -370,6 +370,9 @@ reports_dir="./reports/RESIDENT_OIDC/$current_datetime"
 	--folder approve-partner-mapping-to-policy \
 	--folder login-to-keycloak-as-admin \
 	--folder get-keyid-from-keymanager \
+	--folder login-to-keycloak-as-admin-for-role-removal \
+	--folder remove-admin-role-from-user \
+	--folder re-authenticate-as-partner-without-admin-role \
 	--folder create-oidc-client \
 	--folder delete-user \
 	$ADD_SSL_NEWMAN \
