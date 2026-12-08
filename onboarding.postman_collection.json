@@ -2763,6 +2763,241 @@
           "response": []
         },
         {
+          "name": "login-to-keycloak-as-admin-for-role-removal",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "if (pm.environment.get(\"mosip-id\") == 'false') {",
+                  "    console.log(\"This request is skipped as eSignet is not deployed against MosipID\");",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ],
+                "type": "text/javascript",
+                "packages": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Keycloak admin login successful\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "var jsonData = pm.response.json();",
+                  "pm.environment.set(\"keycloak-token\", jsonData.access_token);"
+                ],
+                "type": "text/javascript",
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password",
+                  "type": "text"
+                },
+                {
+                  "key": "client_id",
+                  "value": "admin-cli",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "{{keycloak-admin-username}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{keycloak-admin-password}}",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{keycloak-url}}/auth/realms/master/protocol/openid-connect/token",
+              "host": [
+                "{{keycloak-url}}"
+              ],
+              "path": [
+                "auth",
+                "realms",
+                "master",
+                "protocol",
+                "openid-connect",
+                "token"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "remove-admin-role-from-user",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "if (pm.environment.get(\"mosip-id\") == 'false') {",
+                  "    console.log(\"This request is skipped as eSignet is not deployed against MosipID\");",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ],
+                "type": "text/javascript",
+                "packages": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"PARTNER_ADMIN role removed from partner user\", function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ],
+                "type": "text/javascript",
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{keycloak-token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "[\r\n    {\"id\" : \"{{PARTNER_ADMIN_roleid}}\",\r\n     \"name\" : \"PARTNER_ADMIN\"}\r\n]",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{keycloak-url}}/auth/admin/realms/mosip/users/{{partner-kc-userid}}/role-mappings/realm",
+              "host": [
+                "{{keycloak-url}}"
+              ],
+              "path": [
+                "auth",
+                "admin",
+                "realms",
+                "mosip",
+                "users",
+                "{{partner-kc-userid}}",
+                "role-mappings",
+                "realm"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "re-authenticate-as-partner-without-admin-role",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "if (pm.environment.get(\"mosip-id\") == 'false') {",
+                  "    console.log(\"This request is skipped as eSignet is not deployed against MosipID\");",
+                  "    pm.execution.skipRequest();",
+                  "}",
+                  "// Newman keeps a cookie jar for the whole run. Earlier steps (e.g. authenticate-as-cert-manager,",
+                  "// which uses the deployment client) leave an 'Authorization' cookie behind that gets sent",
+                  "// together with this request's own token. Drop it so only the token fetched here is used.",
+                  "try {",
+                  "    pm.cookies.jar().clear(pm.environment.get(\"url\"), function (err) {",
+                  "        if (err) { console.log(\"Could not clear cookie jar: \" + err); }",
+                  "    });",
+                  "} catch (e) {",
+                  "    console.log(\"Could not clear cookie jar: \" + e);",
+                  "}"
+                ],
+                "type": "text/javascript",
+                "packages": {}
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "var token = jsonData.response.token;",
+                  "pm.environment.set(\"authtoken\", token);",
+                  "",
+                  "// decode the JWT payload (base64url) and check the realm roles of the new token",
+                  "var payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));",
+                  "var roles = (payload.realm_access && payload.realm_access.roles) || [];",
+                  "pm.test(\"new token has AUTH_PARTNER role\", function () {",
+                  "    pm.expect(roles).to.include(\"AUTH_PARTNER\");",
+                  "});",
+                  "pm.test(\"new token does not have PARTNER_ADMIN role\", function () {",
+                  "    pm.expect(roles).to.not.include(\"PARTNER_ADMIN\");",
+                  "});"
+                ],
+                "type": "text/javascript",
+                "packages": {}
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n  \"id\": \"string\",\r\n  \"version\": \"string\",\r\n  \"requesttime\": \"{{$isoTimestamp}}\",\r\n  \"metadata\": {},\r\n  \"request\": {\r\n    \"userName\": \"{{partner-manager-username}}\",\r\n    \"password\": \"{{partner-manager-password}}\",\r\n    \"appId\": \"{{application-id}}\",\r\n    \"clientId\": \"{{module-clientid}}\",\r\n    \"clientSecret\": \"{{module-secretkey}}\"\r\n  }\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{url}}/v1/authmanager/authenticate/internal/useridPwd",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "v1",
+                "authmanager",
+                "authenticate",
+                "internal",
+                "useridPwd"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
           "name": "create-oidc-client",
           "event": [
             {
